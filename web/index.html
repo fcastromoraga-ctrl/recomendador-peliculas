@@ -26,11 +26,12 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .chip[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
 .hero p{font-size:18px;max-width:60ch}.steps{padding-left:22px;margin:16px 0 24px}.hero .cta{margin-right:10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
-.poster{background:var(--c);color:#fff;border-radius:12px;padding:14px;min-height:200px;display:flex;flex-direction:column;gap:4px;position:relative;box-shadow:inset 0 -60px 60px -30px rgba(0,0,0,.35)}
+.poster{background:var(--c);color:#fff;border-radius:12px;padding:14px;min-height:240px;aspect-ratio:2/3;overflow:hidden;display:flex;flex-direction:column;gap:4px;position:relative;box-shadow:inset 0 -60px 60px -30px rgba(0,0,0,.35)}
+.poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px;opacity:0}.poster.has img{opacity:1}.poster.has .pt,.poster.has .po{display:none}.poster.has .pi{position:relative;background:linear-gradient(transparent,rgba(0,0,0,.85));margin:auto -14px -14px;flex:none;padding:40px 14px 12px;border-radius:0 0 12px 12px}.pi{display:flex;flex-direction:column;gap:4px;flex:1}.poster .mk{position:relative}
 .pt{font:400 21px/1.1 Anton,Impact,sans-serif;letter-spacing:.01em}.po{font-size:13px;opacity:.85;font-style:italic}.pm{font-size:13px;opacity:.9;margin-top:auto}
 .mk{display:flex;flex-direction:column;gap:6px;margin-top:10px}
-.mk button{background:rgba(255,255,255,.14);border:1.5px solid rgba(255,255,255,.45);color:#fff;border-radius:8px;min-height:36px;font-size:14px;font-weight:600}
-.mk button[aria-pressed=true]{background:var(--acc);color:#1a1012;border-color:var(--acc)}
+.mk button{background:transparent;border:1.5px solid var(--line);color:var(--ink);border-radius:8px;min-height:36px;font-size:14px;font-weight:600}
+.mk button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
 .duel{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:center}
 .duel button{border:3px solid transparent;background:none;padding:0;border-radius:15px;text-align:left}.duel button[aria-pressed=true]{border-color:var(--acc)}
 .duel .poster{min-height:260px}.vs{font:400 28px Anton,sans-serif;color:var(--mut)}
@@ -41,7 +42,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .filters{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 18px}.filters label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:4px}
 select{font:16px Inter,sans-serif;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px}
 .pick{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:22px;align-items:start}.pick .poster{min-height:340px}.pick .pt{font-size:30px}
-.why{font-size:18px;margin-top:0}.acts{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.why{font-size:18px;margin-top:0;font-weight:600}.meta{margin:4px 0;color:var(--mut);font-size:15px}.syn{margin:12px 0}.where{margin:0 0 16px}.acts{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 .stars{display:flex;gap:4px}.stars button{background:none;border:0;font-size:26px;color:var(--line);min-width:40px;min-height:44px}.stars button[aria-pressed=true],.pend .stars button:hover{color:var(--acc)}
 #rate .chips{margin-bottom:12px}
 .pr{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding:6px 0}
@@ -54,7 +55,7 @@ footer{max-width:960px;color:#f3d6d9;font-size:13px;margin-top:18px;text-align:c
 </style></head><body>
 <header><h1>¿Qué veo hoy?</h1><div class="bar"><i id="prog"></i></div></header>
 <main id="app"></main>
-<footer><span id="sync">Guardado solo en este navegador</span> · Versión de prueba con un banco de 95 películas.</footer>
+<footer><span id="sync">Guardado solo en este navegador</span> · Datos y pósters de TMDB. Esta app usa la API de TMDB, pero no está respaldada ni certificada por TMDB.</footer>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body></html>
