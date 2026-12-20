@@ -2,14 +2,31 @@
 const KEY="recomendador.v1";
 const SHORT={REL:"Relojero",BRU:"Brújula",ARQ:"Arquitecto",CRO:"Cronista",GOL:"Banda",SON:"Sonrisa",DIS:"Rey del Disparate",SUE:"Habitante",CEL:"Arqueólogo",COR:"Corazón",FOG:"Fogata",CAZ:"Cazador"};
 const STAR={1:-2,2:-1,3:1,4:2,5:4};
-const fresh=()=>({step:"intro",batch:0,duel:0,genres:[],mood:"",dirs:[],marks:{},duels:{},shown:[],rejected:[],ratings:{},feel:{},pending:[],current:null,filters:{dec:"",mood:"",orig:""}});
+const fresh=()=>({step:"intro",batch:0,duel:0,genres:[],mood:"",dirs:[],marks:{},duels:{},shown:[],rejected:[],ratings:{},feel:{},pending:[],extra:[],seenAt:{},updated:0,current:null,filters:{dec:"",mood:"",orig:""}});
 let st;
 try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 const hd=window.claude?.hot?.data;
 if(hd&&hd.step)st=hd;
 if(!st||!st.step)st=fresh();
 st=Object.assign(fresh(),st);
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}window.claude?.hot?.snapshot(()=>st)};
+let last=JSON.stringify(st),cloud=null,timer=0,syncMsg="Guardado solo en este navegador";
+const save=()=>{const j=JSON.stringify(Object.assign({},st,{updated:0}));if(j!==last.replace(/"updated":\d+/,'"updated":0')){st.updated=Date.now();last=JSON.stringify(st);queueCloud()}
+ try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}window.claude?.hot?.snapshot(()=>st)};
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+function vistas(){const out=[];const ids=new Set([...Object.keys(st.marks).filter(i=>st.marks[i]!=="want"),...Object.keys(st.ratings)]);
+ ids.forEach(i=>{const f=FILMS[i];out.push({titulo:f[0],original:f[1],anio:f[2],director:f[3],marca:st.marks[i]==="love"?"me encantó":st.marks[i]==="meh"?"nada especial":"",estrellas:st.ratings[i]||null,fecha:st.seenAt[i]||null,i:+i})});
+ st.extra.forEach((e,k)=>out.push({titulo:e.t,original:"",anio:e.y||null,director:"",marca:"",estrellas:e.n||null,fecha:e.at||null,k}));
+ return out.sort((a,b)=>String(b.fecha||"").localeCompare(String(a.fecha||"")))}
+function queueCloud(){if(!cloud)return;clearTimeout(timer);timer=setTimeout(async()=>{try{
+ await cloud.ref.set({state:st,vistas:vistas().map(({i,k,...v})=>v),actualizado:new Date().toISOString()});setSync("Guardado en tu cuenta")}catch(e){setSync("No se pudo guardar en tu cuenta; queda en este navegador")}},1200)}
+function setSync(m){syncMsg=m;const e=document.querySelector("#sync");if(e)e.textContent=m}
+(async()=>{try{const [db,user]=await Promise.all([window.claude?.use?.("db"),window.claude?.use?.("user")]);if(!db||!user)return;
+ const uid=await user.id();if(!uid)return;const ref=db.doc("perfiles/"+uid);
+ const snap=await Promise.race([ref.get(),new Promise((_,r)=>setTimeout(()=>r(new Error("timeout")),10000))]);
+ if(snap.metadata&&snap.metadata.fromCache&&!snap.exists)return;
+ const d=snap.exists?snap.data():null;cloud={ref};
+ if(d&&d.state&&(d.state.updated||0)>(st.updated||0)){st=Object.assign(fresh(),JSON.parse(JSON.stringify(d.state)));last=JSON.stringify(st);try{localStorage.setItem(KEY,last)}catch(e){}setSync("Guardado en tu cuenta");render()}
+ else{setSync("Guardado en tu cuenta");if(st.updated||Object.keys(st.marks).length)queueCloud()}}catch(e){}})();
 const $=s=>document.querySelector(s),app=$("#app");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const byTitle=t=>FILMS.findIndex(f=>f[0]===t);
@@ -53,7 +70,7 @@ function poster(i,extra=""){const f=FILMS[i],a=ARCH[f[4]];
 function bar(n){document.querySelector("#prog").style.width=n+"%"}
 
 function render(){save();const s=st.step;app.dataset.step=s;
- ({intro,genres,dirs,films,duels,result,rec})[s]();window.scrollTo(0,0)}
+ ({intro,genres,dirs,films,duels,result,rec,mine})[s]();const y=document.querySelector("#sync");if(y)y.textContent=syncMsg;window.scrollTo(0,0)}
 
 function intro(){bar(0);app.innerHTML=`<section class="hero"><h2>¿No sabes qué ver?</h2><p>Haz el test de 5 minutos: te asigna un arquetipo de cinéfilo y desde ahí te recomienda una película a la vez.</p>
 <ol class="steps"><li>Géneros y ánimo</li><li>Directores</li><li>Películas que ya viste</li><li>Ocho duelos de "esta o esta"</li></ol>
@@ -80,7 +97,7 @@ function films(){bar(35+st.batch*8);const list=st.shown[st.batch];
  app.innerHTML=`<p class="kick">Etapa 3 de 4 · tanda ${st.batch+1} de 4</p><h2>¿Cuáles viste?</h2><p class="hint">Si no la viste, no toques nada (o marca "quiero verla").</p>
 <div class="grid">${list.map(i=>poster(i,`<div class="mk">${MARKS.map(([m,l])=>`<button aria-pressed="${st.marks[i]===m}" data-i="${i}" data-k="${m}">${l}</button>`).join("")}</div>`)).join("")}</div>
 <div class="nav"><button class="ghost" id="bk">Atrás</button><button class="cta" id="nx">${st.batch<3?"Siguiente tanda":"Ir a los duelos"}</button></div>`;
- app.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const i=b.dataset.i,k=b.dataset.k;if(st.marks[i]===k)delete st.marks[i];else st.marks[i]=k;
+ app.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const i=b.dataset.i,k=b.dataset.k;if(st.marks[i]===k)delete st.marks[i];else{st.marks[i]=k;st.seenAt[i]=st.seenAt[i]||today()}
   save();b.parentNode.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",st.marks[i]===x.dataset.k))});
  $("#bk").onclick=()=>{if(st.batch>0)st.batch--;else st.step="dirs";render()};
  $("#nx").onclick=()=>{if(st.batch<3){st.batch++;if(!st.shown[st.batch])st.shown[st.batch]=nextBatch()}else st.step="duels";render()}}
@@ -125,20 +142,31 @@ function rec(){const p=profile();if(st.current==null||seen().has(st.current)||st
 ${i==null?`<div class="empty"><p>No quedan películas en el banco inicial con estos filtros. Prueba sin filtros. Cuando conectemos TMDB habrá miles más.</p></div>`:
 `<div class="pick">${poster(i)}<div><p class="why">${esc(why(i))}</p><div class="acts"><button class="cta" id="ok">¡Esta veo!</button><button class="ghost" id="ot">Otra</button><button class="ghost" id="vi">Ya la vi</button></div><div id="rate"></div></div></div>`}
 ${st.pending.length?`<h3>Por calificar</h3><p class="hint">¿Ya viste estas? Califícalas para afinar tu perfil.</p><div class="pend">${st.pending.map(j=>`<div class="pr"><span>${esc(FILMS[j][0])} (${FILMS[j][2]})</span><div class="stars" data-j="${j}">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} estrellas">★</button>`).join("")}</div></div>`).join("")}</div>`:""}
-<div class="nav"><button class="ghost" id="pf">Ver mi perfil</button><button class="ghost" id="re">Rehacer test</button></div>`;
+<div class="nav"><button class="ghost" id="mv">Mis vistas (${vistas().length})</button><button class="ghost" id="pf">Ver mi perfil</button><button class="ghost" id="re">Rehacer test</button></div>`;
  const setF=(k,id)=>$(id).onchange=e=>{st.filters[k]=e.target.value;st.current=null;render()};setF("dec","#fdec");setF("mood","#fmood");setF("orig","#forig");
  if(i!=null){$("#ok").onclick=()=>{st.pending.push(i);st.current=null;render()};
   $("#ot").onclick=()=>{st.rejected.push(i);st.current=null;render()};
   $("#vi").onclick=()=>{$("#rate").innerHTML=rateBox(i);bindRate(i)}}
- app.querySelectorAll(".pend .stars button").forEach(b=>b.onclick=()=>{const j=+b.parentNode.dataset.j;st.ratings[j]=+b.dataset.n;st.pending=st.pending.filter(x=>x!==j);render()});
- $("#pf").onclick=()=>{st.step="result";render()};$("#re").onclick=()=>{st.step="intro";render()}}
+ app.querySelectorAll(".pend .stars button").forEach(b=>b.onclick=()=>{const j=+b.parentNode.dataset.j;st.ratings[j]=+b.dataset.n;st.seenAt[j]=today();st.pending=st.pending.filter(x=>x!==j);render()});
+ $("#pf").onclick=()=>{st.step="result";render()};$("#mv").onclick=()=>{st.step="mine";render()};$("#re").onclick=()=>{st.step="intro";render()}}
 
 function rateBox(i){return `<p class="hint">¿Qué te pareció?</p><div class="stars big">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} estrellas">★</button>`).join("")}</div>
 <p class="hint">¿Cómo te dejó?</p><div class="chips"><button class="chip" data-f="liviana">Liviano</button><button class="chip" data-f="pesada">Pesado</button></div><button class="cta" id="rs">Guardar</button>`}
 function bindRate(i){let n=0,f="";const box=$("#rate");
  box.querySelectorAll(".stars button").forEach(b=>b.onclick=()=>{n=+b.dataset.n;box.querySelectorAll(".stars button").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.n<=n))});
  box.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{f=b.dataset.f;box.querySelectorAll("[data-f]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
- $("#rs").onclick=()=>{st.ratings[i]=n||3;if(f)st.feel[i]=f;st.current=null;render()}}
+ $("#rs").onclick=()=>{st.ratings[i]=n||3;st.seenAt[i]=today();if(f)st.feel[i]=f;st.current=null;render()}}
+
+function mine(){bar(100);const v=vistas();
+ app.innerHTML=`<p class="kick">Tu historial</p><h2>Mis vistas</h2><p class="hint">Todo lo que marcaste como visto o calificaste. Agrega aquí las que veas fuera de la app.</p>
+<form id="add" class="addf"><label>Película <input id="at" required maxlength="120" placeholder="Ej: Oppenheimer"></label><label>Año <input id="ay" inputmode="numeric" maxlength="4" placeholder="2023"></label>
+<div><span class="lab">Nota</span><div class="stars" id="an">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" aria-label="${n} estrellas">★</button>`).join("")}</div></div><button class="cta">Agregar</button></form>
+${v.length?`<table class="vt"><thead><tr><th>Película</th><th>Año</th><th>Nota</th><th>Visto</th><th></th></tr></thead><tbody>${v.map(x=>`<tr><td>${esc(x.titulo)}${x.marca?`<small>${esc(x.marca)}</small>`:""}</td><td>${x.anio||""}</td><td>${x.estrellas?"★".repeat(x.estrellas):""}</td><td>${esc(x.fecha||"")}</td><td>${x.k!=null?`<button class="del" data-k="${x.k}" aria-label="Quitar">✕</button>`:""}</td></tr>`).join("")}</tbody></table>`:`<div class="empty"><p>Todavía no hay películas vistas.</p></div>`}
+<div class="nav"><button class="ghost" id="bk">Volver</button></div>`;
+ let n=0;app.querySelectorAll("#an button").forEach(b=>b.onclick=()=>{n=+b.dataset.n;app.querySelectorAll("#an button").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.n<=n))});
+ $("#add").onsubmit=e=>{e.preventDefault();const t=$("#at").value.trim();if(!t)return;st.extra.push({t,y:+$("#ay").value||null,n:n||null,at:today()});render()};
+ app.querySelectorAll(".del").forEach(b=>b.onclick=()=>{st.extra.splice(+b.dataset.k,1);render()});
+ $("#bk").onclick=()=>{st.step=Object.keys(st.marks).length?"rec":"intro";render()}}
 
 render();
 }
