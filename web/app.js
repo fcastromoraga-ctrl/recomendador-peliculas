@@ -55,8 +55,10 @@ function setSync(m){syncMsg=m;const e=$("#sync");if(e)e.textContent=m}
  else{setSync("Guardado en tu cuenta");if(st.updated||Object.keys(st.marks).length)queueCloud()}}catch(e){}})();
 
 // ---------- catálogo y pósters ----------
-fetch("catalog.json").then(r=>r.json()).then(c=>{CAT=c.movies;BANK=c.bank_ids;CAT.forEach(m=>BYID.set(m.id,m));migrate();
- if(st.step==="rec"||st.step==="mine")render();else hydrate()}).catch(()=>{});
+let catErr=false;
+function loadCat(n=0){fetch("catalog.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(c=>{CAT=c.movies;BANK=c.bank_ids;CAT.forEach(m=>BYID.set(m.id,m));migrate();
+ if(["rec","mine","top"].includes(st.step))render();else hydrate()}).catch(()=>{if(n<2)setTimeout(()=>loadCat(n+1),1500);else{catErr=true;if(["rec","mine","top"].includes(st.step))render()}})}
+loadCat();
 function loadChunk(n){if(!chunks[n])chunks[n]=fetch("posters/"+n+".json").then(r=>r.json()).then(p=>Object.assign(POST,p)).catch(()=>{});return chunks[n]}
 function hydrate(){const need=new Set();document.querySelectorAll("img[data-pid]").forEach(im=>{const id=im.dataset.pid,m=BYID.get(+id);
  if(POST[id]){im.src=POST[id];im.closest(".poster")?.classList.add("has")}else if(m)need.add(m.pc)});
@@ -173,7 +175,7 @@ function why(m){const p=profile(),r=[];const fd=m.d.split(", ").find(n=>p.favDir
  return r.length?"Porque "+r.join(" y ")+".":"Una apuesta para ampliar tu perfil."}
 
 function rec(){const p=profile();
- if(!CAT){app.innerHTML=`<p class="kick">Cargando</p><h2>Preparando el catálogo…</h2><p class="hint">Son más de 2.000 películas; tarda unos segundos.</p>`;return}
+ if(!CAT){app.innerHTML=loadingHtml();bindLoading();return}
  if(st.current==null||seenIds().has(st.current)||st.rej.includes(st.current)||!BYID.has(st.current))st.current=pick();save();
  const m=st.current!=null?BYID.get(st.current):null,F=st.filters;
  const decs=[1930,1940,1950,1960,1970,1980,1990,2000,2010,2020];
@@ -224,7 +226,10 @@ const norm=x=>String(x).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerC
 function findMovie(q){if(!CAT)return null;const mt=q.trim().match(/^(.*?)\s*\((\d{4})\)$/),t=norm(mt?mt[1]:q),y=mt?+mt[2]:0;
  return CAT.find(m=>(norm(m.t)===t||norm(m.o)===t)&&(!y||m.y===y))||null}
 let topGen="";
-function top(){bar(100);if(!CAT){app.innerHTML=`<h2>Cargando el catálogo…</h2>`;return}
+function loadingHtml(){return catErr?`<h2>No pude cargar el catálogo</h2><p class="hint">Revisa tu conexión y vuelve a intentar.</p><button class="cta" id="retry">Reintentar</button><div class="nav"><button class="ghost" id="bk">Volver</button></div>`
+ :`<p class="kick">Cargando</p><h2>Preparando el catálogo…</h2><p class="hint">Son más de 2.000 películas; tarda unos segundos.</p><div class="nav"><button class="ghost" id="bk">Volver</button></div>`}
+function bindLoading(){const r=$("#retry");if(r)r.onclick=()=>{catErr=false;loadCat();render()};$("#bk").onclick=()=>{st.step="result";render()}}
+function top(){bar(100);if(!CAT){app.innerHTML=loadingHtml();bindLoading();return}
  const gens=[...new Set(CAT.flatMap(x=>x.g))].sort();if(!topGen)topGen=Object.keys(st.tops).find(g=>st.tops[g].length)||"Ciencia ficción";
  const list=(st.tops[topGen]||[]).map(id=>BYID.get(id)).filter(Boolean);
  const pool=CAT.filter(m=>m.g.includes(topGen)&&!list.includes(m));
