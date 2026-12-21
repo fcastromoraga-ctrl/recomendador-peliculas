@@ -4,13 +4,13 @@ const SHORT={REL:"Relojero",BRU:"Brújula",ARQ:"Arquitecto",CRO:"Cronista",GOL:"
 const STAR={1:-2,2:-1,3:1,4:2,5:4};
 // marks: índice de la lista del test → love/meh/want. Todo lo demás va por id de TMDB.
 const fresh=()=>({step:"intro",batch:0,duel:0,genres:[],mood:"",dirs:[],marks:{},duels:{},shown:[],
- rej:[],pend:[],rate:{},feel:{},seenAt:{},extra:[],mig:2,updated:0,current:null,filters:{dec:"",mood:"",orig:"",dur:"",gen:""}});
+ rej:[],pend:[],rate:{},feel:{},seenAt:{},extra:[],tops:{},mig:2,updated:0,current:null,filters:{dec:"",mood:"",orig:"",dur:"",gen:""}});
 let st;
 try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 const hd=window.claude?.hot?.data;
 if(hd&&hd.step)st=hd;
 if(!st||!st.step)st=fresh();
-st=Object.assign(fresh(),{mig:0},st);st.filters=Object.assign(fresh().filters,st.filters);
+st=Object.assign(fresh(),{mig:0},st);st.tops=st.tops||{};st.filters=Object.assign(fresh().filters,st.filters);
 
 let CAT=null,BYID=new Map(),BANK=[];               // catálogo de TMDB
 const POST={},chunks={};                           // pósters cargados por bloque
@@ -75,6 +75,8 @@ function profile(){
   if(m==="love"){sc[x.a]+=3;pos.push([x,3]);x.d.split(/ y |, /).forEach(n=>favDirs.add(n.includes(" ")?n:n+" "+x.d.split(" ").pop()))}
   else if(m==="meh")sc[x.a]-=1;else if(m==="want"){sc[x.a]+=1;pos.push([x,1])}}
  for(const [id,s] of Object.entries(st.rate)){const m=BYID.get(+id);if(!m)continue;sc[m.a]+=STAR[s];if(s>=4){pos.push([m,s-2]);if(s===5)m.d.split(", ").forEach(n=>favDirs.add(n))}}
+ const inTop=new Set();for(const g in st.tops)(st.tops[g]||[]).forEach((id,pos5)=>{const m=BYID.get(id);if(!m||inTop.has(id))return;inTop.add(id);
+  sc[m.a]+=5-pos5*0.5;pos.push([m,4]);m.d.split(", ").forEach(n=>favDirs.add(n))});
  DUELS.forEach((d,i)=>{const c=st.duels[i];if(!c)return;const pts=c==="A"?d[3]:d[4];if(pts)for(const k in pts)sc[k]+=pts[k];
   const fi=FILMS.findIndex(f=>f[0]===(c==="A"?d[1]:d[2]));sc[FILMS[fi][4]]+=1});
  const tr={};TRAITS.forEach(([t])=>{let s=0,n=0;for(const [x,w] of pos){s+=traits(x)[t]*w;n+=w}tr[t]=n?s/n:50});
@@ -85,7 +87,7 @@ function profile(){
  const rank=Object.keys(sc).sort((a,b)=>sc[b]-sc[a]);
  return {sc,tr,rank,favDirs}}
 
-function seenIds(){const s=new Set(Object.keys(st.rate).map(Number));for(const i in st.marks)if(st.marks[i]!=="want"&&BANK[i])s.add(BANK[i]);return s}
+function seenIds(){const s=new Set(Object.keys(st.rate).map(Number));for(const g in st.tops)(st.tops[g]||[]).forEach(id=>s.add(id));for(const i in st.marks)if(st.marks[i]!=="want"&&BANK[i])s.add(BANK[i]);return s}
 
 function nextBatch(){
  const shown=new Set(st.shown.flat()),pool=[...Array(BANK_SIZE).keys()].filter(i=>!shown.has(i));
@@ -100,7 +102,7 @@ function poster(x,extra=""){const a=ARCH[x.a];
 
 function bar(n){$("#prog").style.width=n+"%"}
 function render(){save();const s=st.step;app.dataset.step=s;
- ({intro,genres,dirs,films,duels,result,rec,mine})[s]();const y=$("#sync");if(y)y.textContent=syncMsg;hydrate();window.scrollTo(0,0)}
+ ({intro,genres,dirs,films,duels,result,rec,mine,top})[s]();const y=$("#sync");if(y)y.textContent=syncMsg;hydrate();window.scrollTo(0,0)}
 
 function intro(){bar(0);app.innerHTML=`<section class="hero"><h2>¿No sabes qué ver?</h2><p>Haz el test de 5 minutos: te asigna un arquetipo de cinéfilo y desde ahí te recomienda una película a la vez.</p>
 <ol class="steps"><li>Géneros y ánimo</li><li>Directores</li><li>Películas que ya viste</li><li>Ocho duelos de "esta o esta"</li></ol>
@@ -186,7 +188,7 @@ ${!m?`<div class="empty"><p>No encontré películas con esos filtros. Prueba qui
 <p class="syn">${esc(m.s)}</p><p class="where">${m.p.length?`<b>Dónde verla en Chile:</b> ${esc(m.p.join(", "))}`:"No está en streaming por suscripción en Chile ahora (puede estar en arriendo)."}</p>
 <div class="acts"><button class="cta" id="ok">¡Esta veo!</button><button class="ghost" id="ot">Otra</button><button class="ghost" id="vi">Ya la vi</button></div><div id="rate"></div></div></div>`}
 ${st.pend.length?`<h3>Por calificar</h3><p class="hint">¿Ya viste estas? Califícalas para afinar tu perfil.</p><div class="pend">${st.pend.map(j=>{const x=BYID.get(j);return x?`<div class="pr"><span>${esc(x.t)} (${x.y})</span><div class="stars" data-j="${j}">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} estrellas">★</button>`).join("")}<button class="del" data-x="${j}" aria-label="Quitar">✕</button></div></div>`:""}).join("")}</div>`:""}
-<div class="nav"><button class="ghost" id="mv">Mis vistas (${vistas().length})</button><button class="ghost" id="pf">Ver mi perfil</button><button class="ghost" id="re">Rehacer test</button></div>`;
+<div class="nav"><button class="ghost" id="tp">Mis top 5</button><button class="ghost" id="mv">Mis vistas (${vistas().length})</button><button class="ghost" id="pf">Ver mi perfil</button><button class="ghost" id="re">Rehacer test</button></div>`;
  const setF=(k,id)=>$(id).onchange=e=>{st.filters[k]=e.target.value;st.current=null;render()};
  setF("dec","#fdec");setF("mood","#fmood");setF("orig","#forig");setF("dur","#fdur");setF("gen","#fgen");
  if(m){$("#ok").onclick=()=>{st.pend.push(m.id);st.current=null;render()};
@@ -194,7 +196,7 @@ ${st.pend.length?`<h3>Por calificar</h3><p class="hint">¿Ya viste estas? Calif�
   $("#vi").onclick=()=>{$("#rate").innerHTML=rateBox();bindRate(m.id)}}
  app.querySelectorAll(".pend .stars button[data-n]").forEach(b=>b.onclick=()=>{const j=+b.parentNode.dataset.j;st.rate[j]=+b.dataset.n;st.seenAt[j]=today();st.pend=st.pend.filter(x=>x!==j);render()});
  app.querySelectorAll(".pend .del").forEach(b=>b.onclick=()=>{st.pend=st.pend.filter(x=>x!==+b.dataset.x);render()});
- $("#mv").onclick=()=>{st.step="mine";render()};$("#pf").onclick=()=>{st.step="result";render()};$("#re").onclick=()=>{st.step="intro";render()}}
+ $("#tp").onclick=()=>{st.step="top";render()};$("#mv").onclick=()=>{st.step="mine";render()};$("#pf").onclick=()=>{st.step="result";render()};$("#re").onclick=()=>{st.step="intro";render()}}
 
 function rateBox(){return `<p class="hint">¿Qué te pareció?</p><div class="stars big">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} estrellas">★</button>`).join("")}</div>
 <p class="hint">¿Cómo te dejó?</p><div class="chips"><button class="chip" data-f="liviana">Liviano</button><button class="chip" data-f="pesada">Pesado</button></div><button class="cta" id="rs">Guardar</button>`}
@@ -212,10 +214,38 @@ ${v.length?`<table class="vt"><thead><tr><th>Película</th><th>Año</th><th>Nota
 <div class="nav"><button class="ghost" id="bk">Volver</button></div>`;
  let n=0;app.querySelectorAll("#an button").forEach(b=>b.onclick=()=>{n=+b.dataset.n;app.querySelectorAll("#an button").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.n<=n))});
  $("#add").onsubmit=e=>{e.preventDefault();const t=$("#at").value.trim();if(!t)return;
-  const mt=t.match(/^(.*) \((\d{4})\)$/),hit=mt&&CAT?CAT.find(m=>m.t===mt[1]&&m.y===+mt[2]):null;
+  const hit=findMovie(t);
   if(hit){st.rate[hit.id]=n||3;st.seenAt[hit.id]=today();st.pend=st.pend.filter(x=>x!==hit.id)}else{const y=t.match(/(\d{4})\)?$/);st.extra.push({t,y:y?+y[1]:null,n:n||null,at:today()})}render()};
  app.querySelectorAll(".del").forEach(b=>b.onclick=()=>{st.extra.splice(+b.dataset.k,1);render()});
  $("#bk").onclick=()=>{st.step=Object.keys(st.marks).length?"rec":"intro";render()}}
+
+// busca por título en español u original, sin importar mayúsculas ni tildes; acepta "Título (año)"
+const norm=x=>String(x).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+function findMovie(q){if(!CAT)return null;const mt=q.trim().match(/^(.*?)\s*\((\d{4})\)$/),t=norm(mt?mt[1]:q),y=mt?+mt[2]:0;
+ return CAT.find(m=>(norm(m.t)===t||norm(m.o)===t)&&(!y||m.y===y))||null}
+let topGen="";
+function top(){bar(100);if(!CAT){app.innerHTML=`<h2>Cargando el catálogo…</h2>`;return}
+ const gens=[...new Set(CAT.flatMap(x=>x.g))].sort();if(!topGen)topGen=Object.keys(st.tops).find(g=>st.tops[g].length)||"Ciencia ficción";
+ const list=(st.tops[topGen]||[]).map(id=>BYID.get(id)).filter(Boolean);
+ const pool=CAT.filter(m=>m.g.includes(topGen)&&!list.includes(m));
+ app.innerHTML=`<p class="kick">Tus favoritas</p><h2>Mi top 5 por género</h2><p class="hint">Elige un género y arma tu top 5. Estas películas pesan mucho en tu perfil.</p>
+<div class="chips gsel">${gens.map(g=>`<button class="chip" aria-pressed="${g===topGen}" data-tg="${esc(g)}">${esc(g)}${st.tops[g]?.length?` · ${st.tops[g].length}`:""}</button>`).join("")}</div>
+<h3>Top 5 de ${esc(topGen)}</h3>
+<ol class="top5">${[0,1,2,3,4].map(i=>{const m=list[i];return `<li>${m?`<div class="trow"><div class="tp">${poster(m)}</div><div class="tt"><b>${esc(m.t)}</b><span>${m.y} · ${esc(m.d)}</span></div>
+<div class="tbtn"><button class="ghost sm" data-up="${i}" aria-label="Subir" ${i?"":"disabled"}>↑</button><button class="ghost sm" data-dn="${i}" aria-label="Bajar" ${i<list.length-1?"":"disabled"}>↓</button><button class="ghost sm" data-rm="${i}" aria-label="Quitar">✕</button></div></div>`
+ :`<div class="trow empty1">Puesto ${i+1} libre</div>`}</li>`}).join("")}</ol>
+${list.length<5?`<form id="tadd" class="addf"><label>Agregar película de ${esc(topGen)} <input id="tq" list="tdl" autocomplete="off" placeholder="Escribe el título"></label><button class="cta">Agregar</button>
+<datalist id="tdl">${pool.map(m=>`<option value="${esc(m.t)} (${m.y})"></option>`).join("")}</datalist></form><p class="hint" id="tmsg"></p>`:""}
+<div class="nav"><button class="ghost" id="bk">Volver</button></div>`;
+ const setL=l=>{st.tops[topGen]=l.map(m=>m.id);render()};
+ app.querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{topGen=b.dataset.tg;render()});
+ app.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{const i=+b.dataset.up,l=[...list];[l[i-1],l[i]]=[l[i],l[i-1]];setL(l)});
+ app.querySelectorAll("[data-dn]").forEach(b=>b.onclick=()=>{const i=+b.dataset.dn,l=[...list];[l[i+1],l[i]]=[l[i],l[i+1]];setL(l)});
+ app.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{const l=[...list];l.splice(+b.dataset.rm,1);setL(l)});
+ const f=$("#tadd");if(f)f.onsubmit=e=>{e.preventDefault();const hit=findMovie($("#tq").value);
+  if(!hit){$("#tmsg").textContent="No la encontré en el catálogo. Elígela de la lista que aparece al escribir.";return}
+  if(list.includes(hit))return;setL([...list,hit])};
+ $("#bk").onclick=()=>{st.step="rec";render()}}
 
 render();
 }
